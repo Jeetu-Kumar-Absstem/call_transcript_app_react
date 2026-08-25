@@ -1,6 +1,21 @@
 const HF_TOKEN = process.env.HF_TOKEN || process.env.VITE_HF_TOKEN
 const ASR_MODEL = 'openai/whisper-large-v3'
 
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+}
+
+async function getRawBody(req) {
+  if (Buffer.isBuffer(req.body)) return req.body
+  const chunks = []
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
@@ -10,7 +25,13 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'HF_TOKEN not configured on server' })
   }
 
-  const audioBuffer = req.body
+  let audioBuffer
+  try {
+    audioBuffer = await getRawBody(req)
+  } catch (err) {
+    return res.status(400).json({ error: 'Failed to read audio stream' })
+  }
+
   if (!audioBuffer || audioBuffer.length === 0) {
     return res.status(400).json({ error: 'No audio data provided' })
   }
