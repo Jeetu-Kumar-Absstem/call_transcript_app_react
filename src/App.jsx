@@ -118,15 +118,26 @@ export default function App() {
             </label>
 
             <div className="flex gap-3 mb-4">
-              <input
-                type="url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && !isProcessing && run()}
-                placeholder="https://telephonycloud.co.in/recordings/..."
-                disabled={isProcessing}
-                className="url-input flex-1 bg-navy-800 border border-navy-600 rounded-xl px-4 py-3 text-sm text-slate-200 placeholder-slate-600 transition-all disabled:opacity-50"
-              />
+              <div className="relative flex-1">
+                <input
+                  type="url"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && !isProcessing && run()}
+                  placeholder="https://telephonycloud.co.in/recordings/..."
+                  disabled={isProcessing}
+                  className="url-input w-full bg-navy-800 border border-navy-600 rounded-xl px-4 py-3 pr-10 text-sm text-slate-200 placeholder-slate-600 transition-all disabled:opacity-50"
+                />
+                {url && !isProcessing && (
+                  <button
+                    onClick={() => setUrl('')}
+                    title="Clear link"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 font-bold text-xs p-1"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
               <button
                 onClick={run}
                 disabled={isProcessing}
@@ -169,7 +180,7 @@ export default function App() {
         )}
 
         {/* Error */}
-        {error && <ErrorBanner title={error.title} body={error.body} />}
+        {error && <ErrorBanner title={error.title} body={error.body} onReset={reset} />}
 
         {/* Processing */}
         {isProcessing && <ProcessingPanel steps={steps} statusText={statusText} />}

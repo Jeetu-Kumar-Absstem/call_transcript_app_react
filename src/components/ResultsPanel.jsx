@@ -68,6 +68,24 @@ export default function ResultsPanel({ transcript, extracted, onReset }) {
   return (
     <div className="space-y-5 animate-fade-up">
 
+      {/* Top action bar */}
+      <div className="flex items-center justify-between bg-navy-900 border border-navy-700 rounded-2xl px-6 py-3.5">
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="text-xs font-mono text-emerald-400 font-medium">Analysis Complete ✓</span>
+        </div>
+        <button
+          onClick={onReset}
+          className="bg-electric-600 hover:bg-electric-500 text-white font-semibold text-xs px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 shadow-lg shadow-electric-600/20 active:scale-95"
+        >
+          <svg width="12" height="12" fill="none" viewBox="0 0 24 24">
+            <path stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Analyse Another Link
+        </button>
+      </div>
+
       {/* Transcript */}
       <div className="bg-navy-900 border border-navy-700 rounded-2xl p-6">
         <div className="flex items-center justify-between mb-4">
@@ -137,18 +155,22 @@ export default function ResultsPanel({ transcript, extracted, onReset }) {
       )}
 
       {/* Action buttons */}
-      <div className="flex gap-3">
+      <div className="flex flex-col sm:flex-row gap-3 pt-2">
         <button
           onClick={() => downloadFile(transcript, 'transcript.txt', 'text/plain')}
-          className="flex-1 sm:flex-none border border-navy-700 hover:border-electric-600 text-slate-400 hover:text-electric-400 font-mono text-xs px-5 py-2.5 rounded-xl transition-all"
+          className="flex-1 border border-navy-700 hover:border-electric-600 text-slate-300 hover:text-white font-mono text-xs px-5 py-3 rounded-xl transition-all flex items-center justify-center gap-2"
         >
-          ↓ transcript .txt
+          ↓ Download Transcript (.txt)
         </button>
         <button
           onClick={onReset}
-          className="flex-1 sm:flex-none border border-navy-700 hover:border-slate-600 text-slate-500 hover:text-slate-300 font-mono text-xs px-5 py-2.5 rounded-xl transition-all"
+          className="flex-1 bg-electric-600 hover:bg-electric-500 text-white font-semibold text-xs px-6 py-3 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-electric-600/20 active:scale-95"
         >
-          ↺ new analysis
+          <svg width="13" height="13" fill="none" viewBox="0 0 24 24">
+            <path stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Analyse Another Link
         </button>
       </div>
     </div>
