@@ -31,9 +31,10 @@ export default function App() {
   }
 
   const validate = () => {
-    if (!url.trim()) return { title: 'Missing URL', body: 'Paste a TelephonyCloud recording URL first.' }
-    if (!url.startsWith('http')) return { title: 'Invalid URL', body: 'The URL must start with http:// or https://' }
-    const token = import.meta.env.VITE_HF_TOKEN
+    const cleanedUrl = url.trim()
+    if (!cleanedUrl) return { title: 'Missing URL', body: 'Paste a TelephonyCloud recording URL first.' }
+    if (!cleanedUrl.startsWith('http://') && !cleanedUrl.startsWith('https://')) return { title: 'Invalid URL', body: 'The URL must start with http:// or https://' }
+    const token = (import.meta.env.VITE_HF_TOKEN || '').trim()
     if (!token || token === 'hf_your_token_here')
       return { title: 'Token Not Configured', body: 'Set VITE_HF_TOKEN in your .env file and restart the dev server.' }
     if (!token.startsWith('hf_'))

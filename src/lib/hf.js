@@ -6,6 +6,12 @@ const LLM_MODEL = 'mistralai/Mistral-7B-Instruct-v0.3'
 export function classifyError(err) {
   const msg = (err?.message || String(err)).toLowerCase()
 
+  if (msg.includes('404') || msg.includes('not found')) {
+    return {
+      title: 'Audio Not Found (404)',
+      body: 'The recording URL returned 404. Make sure the URL is valid, complete, and the file exists on TelephonyCloud.',
+    }
+  }
   if (
     msg.includes('429') || msg.includes('rate limit') || msg.includes('quota') ||
     msg.includes('payment') || msg.includes('credit') || msg.includes('billing') ||
@@ -24,14 +30,20 @@ export function classifyError(err) {
   }
   if (msg.includes('403') || msg.includes('forbidden')) {
     return {
-      title: 'Access Denied',
-      body: 'Your token does not have permission to use this model. Make sure it has "Inference" access enabled on huggingface.co.',
+      title: 'Access Denied (403)',
+      body: 'Access to the recording or model was denied. Ensure the URL is publicly accessible.',
     }
   }
-  if (msg.includes('503') || msg.includes('loading') || msg.includes('currently loading')) {
+  if (msg.includes('503') || msg.includes('currently loading') || (msg.includes('loading') && !msg.includes('downloading'))) {
     return {
-      title: 'Model Loading',
-      body: 'The model is cold-starting on HuggingFace servers. Wait 30–60 seconds and try again.',
+      title: 'Model Loading (503)',
+      body: 'The AI model is cold-starting on HuggingFace servers. Wait 30–60 seconds and try again.',
+    }
+  }
+  if (msg.includes('backend server') || msg.includes('500 downloading')) {
+    return {
+      title: 'Backend Server Offline',
+      body: 'The Express API server on port 3001 is not running. Please run "npm run server" in a separate terminal.',
     }
   }
   if (
@@ -40,31 +52,19 @@ export function classifyError(err) {
   ) {
     return {
       title: 'Network / CORS Error',
-      body: 'Could not reach the HuggingFace API or download the audio. The recording URL must be publicly accessible and CORS-enabled.',
-    }
-  }
-  if (msg.includes('404') || msg.includes('not found')) {
-    return {
-      title: 'Audio Not Found',
-      body: 'The recording URL returned 404. Make sure the link is correct and the file exists on TelephonyCloud.',
+      body: 'Could not download the audio or connect to API server. Ensure "npm run server" is running.',
     }
   }
   if (msg.includes('413') || msg.includes('payload too large') || msg.includes('too large')) {
     return {
       title: 'File Too Large',
-      body: 'The audio file exceeds the HuggingFace API size limit. Try a shorter recording.',
-    }
-  }
-  if (msg.includes('500') || msg.includes('internal server')) {
-    return {
-      title: 'HuggingFace Server Error',
-      body: 'HuggingFace returned a 500 error. This is on their side — try again in a few minutes.',
+      body: 'The audio file exceeds the size limit. Try a shorter recording.',
     }
   }
   if (msg.includes('no speech') || msg.includes('empty transcript')) {
     return {
       title: 'No Speech Detected',
-      body: 'Whisper did not detect any speech in the audio. Check that the recording URL returns real audio content.',
+      body: 'Whisper did not detect any speech in the audio. Check that the recording contains spoken audio.',
     }
   }
   return {
@@ -75,37 +75,59 @@ export function classifyError(err) {
 
 // ─── Step 1: Download audio ──────────────────────────────────────────────────
 export async function downloadAudio(url) {
+  const cleanUrl = url.trim()
   let response
+
   try {
-    response = await fetch(url)
+    response = await fetch('/api/download-audio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: cleanUrl }),
+    })
   } catch (e) {
-    throw new Error('Failed to fetch audio: ' + e.message)
+    console.warn('Backend API connection failed, attempting direct fetch fallback...', e)
   }
-  if (!response.ok) {
-    if (response.status === 404) throw new Error('404 not found')
-    if (response.status === 403) throw new Error('403 forbidden')
-    throw new Error(`HTTP ${response.status} downloading audio`)
+
+  if (response && response.ok) {
+    return await response.arrayBuffer()
   }
-  return await response.arrayBuffer()
+
+  if (response && response.status === 404) {
+    throw new Error('404 not found')
+  }
+  if (response && response.status === 403) {
+    throw new Error('403 forbidden')
+  }
+
+  // Fallback: Direct browser fetch if backend API is not running or returned 500
+  try {
+    const directRes = await fetch(cleanUrl)
+    if (directRes.ok) {
+      return await directRes.arrayBuffer()
+    }
+    if (directRes.status === 404) throw new Error('404 not found')
+    if (directRes.status === 403) throw new Error('403 forbidden')
+  } catch (directErr) {
+    if (directErr.message === '404 not found' || directErr.message === '403 forbidden') {
+      throw directErr
+    }
+  }
+
+  if (!response) {
+    throw new Error('backend server offline')
+  }
+  throw new Error(`HTTP ${response.status} downloading audio`)
 }
 
 // ─── Step 2: Transcribe via Whisper large-v3 ─────────────────────────────────
 export async function transcribeAudio(audioBuffer) {
-  const blob = new Blob([audioBuffer], { type: 'audio/wav' })
-
   let res
   try {
-    res = await fetch(
-      `https://api-inference.huggingface.co/models/${ASR_MODEL}`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${HF_TOKEN}`,
-          'Content-Type': 'audio/wav',
-        },
-        body: blob,
-      }
-    )
+    res = await fetch('/api/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'audio/wav' },
+      body: audioBuffer,
+    })
   } catch (e) {
     throw new Error('Network error calling Whisper API: ' + e.message)
   }
@@ -127,7 +149,7 @@ export async function transcribeAudio(audioBuffer) {
     throw new Error(data.error)
   }
 
-  const transcript = (data.text || '').trim()
+  const transcript = (data.transcript || '').trim()
   if (!transcript) throw new Error('Empty transcript — no speech detected')
   return transcript
 }
@@ -155,20 +177,11 @@ Return exactly this JSON:
 export async function extractInfo(transcript) {
   let res
   try {
-    res = await fetch(
-      `https://api-inference.huggingface.co/models/${LLM_MODEL}`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${HF_TOKEN}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          inputs: EXTRACTION_PROMPT(transcript),
-          parameters: { max_new_tokens: 600, temperature: 0.1, return_full_text: false },
-        }),
-      }
-    )
+    res = await fetch('/api/extract', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transcript }),
+    })
   } catch (e) {
     throw new Error('Network error calling Mistral API: ' + e.message)
   }
@@ -184,9 +197,6 @@ export async function extractInfo(transcript) {
   }
 
   const data = await res.json()
-  const raw = Array.isArray(data)
-    ? data[0]?.generated_text || ''
-    : data.generated_text || ''
 
   if (data.error) {
     if (/quota|credit|limit/i.test(data.error)) throw new Error('429 quota exceeded')
@@ -194,13 +204,5 @@ export async function extractInfo(transcript) {
     return null
   }
 
-  try {
-    const start = raw.indexOf('{')
-    const end = raw.lastIndexOf('}') + 1
-    if (start === -1 || end === 0) throw new Error('no JSON block found')
-    return JSON.parse(raw.slice(start, end))
-  } catch {
-    console.warn('Could not parse LLM JSON:', raw.slice(0, 300))
-    return null
-  }
+  return data.info || null
 }
